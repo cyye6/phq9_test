@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SDS 抑郁自评量表（逐题版）</title>
+<style>
+  body {font-family: Arial,"Noto Sans SC",sans-serif; background:#f5f7fa; margin:0; padding:0; color:#222;}
+  .container {max-width:680px; margin:40px auto; background:#fff; padding:20px; border-radius:10px; box-shadow:0 4px 12px rgba(0,0,0,0.08);}
+  h1 {font-size:22px; margin-bottom:10px;}
+  .lead {color:#555; font-size:14px; margin-bottom:20px;}
+  .question {font-size:18px; font-weight:bold; margin-bottom:16px;}
+  .options button {display:block; width:100%; margin:6px 0; padding:12px; border:1px solid #ccc; border-radius:8px; background:#f9fafb; cursor:pointer; text-align:left;}
+  .options button:hover {background:#eef2ff; border-color:#3b82f6;}
+  .progress {margin:15px 0; font-size:14px; color:#666;}
+  .result {margin-top:20px; padding:15px; border-radius:8px; border:1px solid #ddd; background:#fafafa; text-align:center;}
+  .score {font-size:28px; font-weight:bold; color:red; margin:10px 0;}
+  table {border-collapse:collapse; width:100%; margin-top:12px;}
+  th,td {border:1px solid #ccc; padding:8px; text-align:center;}
+  th {background:#f0f4f8;}
+  .restart {margin-top:20px; padding:10px 16px; border:none; border-radius:6px; background:#3b82f6; color:#fff; cursor:pointer;}
+  .restart:hover {background:#2563eb;}
+  .factor-desc {font-size:13px; color:#555; margin-top:4px;}
+  .factor-explain {text-align:left; margin-top:12px; font-size:13px; line-height:1.5;}
+  .warning {color:red; font-weight:bold; margin-top:12px; font-size:14px;}
+  #prevBtn {display:none; margin-top:10px; padding:10px 16px; border:none; border-radius:6px; background:#f97316; color:#fff; cursor:pointer;}
+  #prevBtn:hover {background:#ea580c;}
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>SDS 抑郁自评量表</h1>
+  <p class="lead">本测试共有 <strong>20 道题</strong>，请根据<strong>最近一周</strong>的实际感受作答。结果仅供参考，不构成医学诊断。</p>
+  
+  <div id="quiz">
+    <div class="progress" id="progress"></div>
+    <div class="question" id="question"></div>
+    <div class="options" id="options"></div>
+    <button id="prevBtn" onclick="prevQuestion()">返回上一题</button>
+  </div>
+  
+  <div id="result" class="result" style="display:none"></div>
+</div>
+
+<script>
+// SDS 20题（中文版）
+const questions = [
+  "1. 我觉得闷闷不乐，情绪低沉。",
+  "2. 我觉得一天之中早晨最好。",
+  "3. 我一阵阵哭出来或觉得想哭。",
+  "4. 我晚上睡眠不好。",
+  "5. 我吃得和平时一样多。",
+  "6. 我的性功能正常。",
+  "7. 我感到体重减轻。",
+  "8. 我为便秘烦恼。",
+  "9. 我的心跳比平时快。",
+  "10. 我无缘无故感到疲劳。",
+  "11. 我的头脑和平时一样清楚。",
+  "12. 我觉得经常做的事情并没有困难。",
+  "13. 我觉得不安而平静不下来。",
+  "14. 我对将来抱有希望。",
+  "15. 我比平时容易生气激动。",
+  "16. 我觉得做出决定很容易。",
+  "17. 我觉得自己是个有用的人，有人需要我。",
+  "18. 我的生活过得很有意思。",
+  "19. 我认为如果我死了别人会生活得更好。",
+  "20. 平常感兴趣的事情我仍然照样感兴趣。"
+];
+
+// 反向计分题目索引
+const reverseIndex = [1,4,5,10,11,13,15,19];
+
+const options = [
+  {text:"没有或很少时间", value:1},
+  {text:"小部分时间", value:2},
+  {text:"相当多时间", value:3},
+  {text:"绝大部分或全部时间", value:4}
+];
+
+// 因子划分
+const factors = {
+  "精神症状因子": {index:[0,2,8,9,12,14,18], range:"7–28", explain:"主要反映情绪低落、心境抑郁、易哭、焦虑不安等精神症状。"},
+  "躯体障碍因子": {index:[3,4,6,7,11], range:"5–20", explain:"主要反映睡眠、食欲、体重及身体功能相关的躯体症状。"},
+  "精神运动性障碍因子": {index:[10,15,16,19], range:"4–16", explain:"主要反映思维、注意、行动速度及决策能力等精神运动性功能。"},
+  "抑郁性心理障碍因子": {index:[1,5,13,17], range:"4–16", explain:"主要反映对自我评价、未来希望感、兴趣丧失及自我价值感的心理症状。"}
+};
+
+let current = 0;
+let answers = [];
+
+function showQuestion() {
+  document.getElementById("progress").innerText = `问题 ${current+1} / ${questions.length}`;
+  document.getElementById("question").innerText = questions[current];
+  
+  let html = "";
+  options.forEach(o=>{
+    html += `<button onclick="choose(${o.value})">${o.text}</button>`;
+  });
+  document.getElementById("options").innerHTML = html;
+
+  // 显示/隐藏返回按钮
+  document.getElementById("prevBtn").style.display = current > 0 ? "block" : "none";
+}
+
+function choose(val) {
+  answers[current] = val;
+  current++;
+  if(current < questions.length){
+    showQuestion();
+  } else {
+    showResult();
+  }
+}
+
+function prevQuestion() {
+  if(current > 0){
+    current--;
+    showQuestion();
+  }
+}
+
+function calcScore(i, val){
+  return reverseIndex.includes(i) ? (5 - val) : val;
+}
+
+function showResult(){
+  document.getElementById("quiz").style.display="none";
+
+  // 总分
+  let raw = answers.reduce((sum,v,i)=> sum + calcScore(i,v),0);
+  let indexScore = Math.round(raw * 1.25);
+
+  let level="", desc="";
+  if(indexScore<53){level="正常";desc="没有抑郁或症状很轻微。";}
+  else if(indexScore<=62){level="轻度抑郁";desc="可能存在轻度抑郁症状，建议注意调整。";}
+  else if(indexScore<=72){level="中度抑郁";desc="症状较明显，建议寻求专业心理评估或咨询。";}
+  else {level="重度抑郁";desc="症状严重，建议尽快联系专业医生或心理专家。";}
+
+  // 因子分
+  let factorHtml = "<h3 style='margin-top:16px'>结构因子得分</h3><table><tr><th>因子</th><th>原始分</th><th>取值范围</th></tr>";
+  for(let f in factors){
+    let sum = factors[f].index.reduce((s,i)=> s + calcScore(i,answers[i]),0);
+    factorHtml += `<tr><td>${f}</td><td>${sum}</td><td>${factors[f].range}</td></tr>`;
+  }
+  factorHtml += "</table>";
+  factorHtml += "<p class='factor-desc'>标准总分（指数分）计算方法：总分 × 1.25</p>";
+
+  // 因子解释
+  let factorExplainHtml = "<div class='factor-explain'><strong>结构因子解释：</strong><br>";
+  for(let f in factors){
+    factorExplainHtml += `${f}: ${factors[f].explain}<br>`;
+  }
+  factorExplainHtml += "</div>";
+
+  document.getElementById("result").style.display="block";
+  document.getElementById("result").innerHTML = `
+    <div class="score">${raw} / 80</div>
+    <div><strong>标准分（指数）：</strong>${indexScore}</div>
+    <div><strong>等级：</strong>${level}</div>
+    <div style="margin-top:8px">${desc}</div>
+    ${factorHtml}
+    ${factorExplainHtml}
+    <h3 style="margin-top:16px">SDS 评级示例</h3>
+    <table>
+      <tr><th>指数分数</th><th>说明</th></tr>
+      <tr><td>＜53</td><td>正常范围</td></tr>
+      <tr><td>53–62</td><td>轻度抑郁</td></tr>
+      <tr><td>63–72</td><td>中度抑郁</td></tr>
+      <tr><td>＞72</td><td>重度抑郁</td></tr>
+    </table>
+    <div class="warning">说明：由于量表只是辅助筛查工具，因此测试结果仅供参考。</div>
+    <button class="restart" onclick="location.reload()">重新开始测试</button>
+  `;
+}
+
+showQuestion();
+</script>
+</body>
+</html>
